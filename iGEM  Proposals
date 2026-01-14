@@ -1,0 +1,99 @@
+import numpy as np
+from scipy.integrate import solve_ivp
+import matplotlib.pyplot as plt
+def biosensor_model(t, y, params):
+    m, p = y
+    
+    alpha_m, alpha_p = params["alpha_m"], params["alpha_p"]
+    gamma_m, gamma_p = params["gamma_m"], params["gamma_p"]
+    K, n, C = params["K"], params["n"], params["C"]
+    
+    # Hill activation
+    hill = (C**n) / (K**n + C**n)
+    
+    dm_dt = alpha_m * hill - gamma_m * m
+    dp_dt = alpha_p * m - gamma_p * p
+    
+    return [dm_dt, dp_dt]
+params = {
+    "alpha_m": 5.0,     # transcription rate
+    "alpha_p": 10.0,    # translation rate
+    "gamma_m": 1.0,     # mRNA degradation
+    "gamma_p": 0.2,     # protein degradation
+    "K": 2.0,           # activation constant
+    "n": 3.0,           # cooperativity
+    "C": 3.0            # contaminant concentration
+}
+
+y0 = [0, 0]  # initial mRNA and protein
+t_span = (0, 20)
+t_eval = np.linspace(0, 20, 300)
+
+sol = solve_ivp(
+    biosensor_model, 
+    t_span, 
+    y0, 
+    t_eval=t_eval,
+    args=(params,)
+)
+
+plt.plot(sol.t, sol.y[0], label="mRNA")
+plt.plot(sol.t, sol.y[1], label="Protein")
+plt.xlabel("Time")
+plt.ylabel("Concentration")
+plt.legend()
+plt.show()
+def stochastic_simulation(params, dt=0.01, T=20):
+    steps = int(T / dt)
+    m, p = 0.0, 0.0
+    
+    m_trace, p_trace = [], []
+    
+    for _ in range(steps):
+        # Noise in transcription rate
+        alpha_m_noise = params["alpha_m"] * (1 + 0.1 * np.random.randn())
+        
+        hill = (params["C"]**params["n"]) / (params["K"]**params["n"] + params["C"]**params["n"])
+        
+        dm = (alpha_m_noise * hill - params["gamma_m"] * m) * dt
+        dp = (params["alpha_p"] * m - params["gamma_p"] * p) * dt
+        
+        m += dm
+        p += dp
+        
+        m_trace.append(m)
+        p_trace.append(p)
+    
+    return np.array(m_trace), np.array(p_trace)
+m_stoch, p_stoch = stochastic_simulation(params)
+
+plt.plot(p_stoch, alpha=0.8)
+plt.xlabel("Time step")
+plt.ylabel("Protein (noisy)")
+plt.show()
+def sensitivity(param_name, delta=0.05):
+    base_params = params.copy()
+    
+    # Base simulation
+    sol_base = solve_ivp(
+        biosensor_model, t_span, y0, t_eval=t_eval, args=(base_params,)
+    )
+    p_base = sol_base.y[1][-1]
+    
+    # Perturbed parameter
+    base_params[param_name] *= (1 + delta)
+    
+    sol_perturbed = solve_ivp(
+        biosensor_model, t_span, y0, t_eval=t_eval, args=(base_params,)
+    )
+    p_perturbed = sol_perturbed.y[1][-1]
+    
+    sensitivity = ((p_perturbed - p_base) / p_base) / delta
+    return sensitivity
+for param in ["alpha_m", "alpha_p", "K", "n", "gamma_p"]:
+    print(param, sensitivity(param))
+def multi_contaminant_hill(C_list, K_list, n_list):
+    return sum(
+        (C**n)/(K**n + C**n)
+        for C, K, n in zip(C_list, K_list, n_list)
+    )
