@@ -1,0 +1,156 @@
+import numpy as np
+from scipy.integrate import odeint
+import matplotlib.pyplot as plt
+from parameters import params
+
+def hill_function(I, K, n):
+    return (I**n) / (K**n + I**n)
+
+
+
+params = {
+    "alpha_m": 5.0,     # transcription rate
+    "alpha_p": 10.0,    # translation rate
+    "delta_m": 1.0,     # mRNA degradation
+    "delta_p": 0.5,     # protein degradation
+    "K": 2.0,           # inducer dissociation constant
+    "n": 2              # Hill coefficient
+}
+
+def gene_circuit(y, t, I, p):
+    m, prot = y
+    fI = hill_function(I, p["K"], p["n"])
+    
+    dm_dt = p["alpha_m"] * fI - p["delta_m"] * m
+    dp_dt = p["alpha_p"] * m - p["delta_p"] * prot
+    
+    return [dm_dt, dp_dt]
+
+# Time and initial conditions
+t = np.linspace(0, 20, 1000)
+y0 = [0, 0]
+I = 5.0  # inducer concentration
+
+solution = odeint(gene_circuit, y0, t, args=(I, params))
+mRNA, protein = solution.T
+
+# Plot
+plt.figure()
+plt.plot(t, mRNA, label="mRNA")
+plt.plot(t, protein, label="Protein")
+plt.xlabel("Time")
+plt.ylabel("Concentration")
+plt.legend()
+plt.title("Deterministic Gene Expression Model")
+plt.show()
+
+
+
+def gillespie(Tmax):
+    t = 0
+    m, p = 0, 0
+    
+    time = [t]
+    protein = [p]
+
+    while t < Tmax:
+        rates = [
+            params["alpha_m"],          # transcription
+            params["delta_m"] * m,      # mRNA degradation
+            params["alpha_p"] * m,      # translation
+            params["delta_p"] * p       # protein degradation
+        ]
+
+        R = sum(rates)
+        if R == 0:
+            break
+
+        r1, r2 = np.random.rand(2)
+        tau = -np.log(r1) / R
+        t += tau
+
+        cumulative = np.cumsum(rates)
+        reaction = np.searchsorted(cumulative, r2 * R)
+
+        if reaction == 0:
+            m += 1
+        elif reaction == 1 and m > 0:
+            m -= 1
+        elif reaction == 2:
+            p += 1
+        elif reaction == 3 and p > 0:
+            p -= 1
+
+        time.append(t)
+        protein.append(p)
+
+    return time, protein
+
+
+time, protein = gillespie(50)
+
+plt.figure()
+plt.step(time, protein, where="post")
+plt.xlabel("Time")
+plt.ylabel("Protein count")
+plt.title("Stochastic Gene Expression ")
+plt.show()
+
+
+
+        R = sum(rates)
+        if R == 0:
+            break
+
+        r1, r2 = np.random.rand(2)
+        tau = -np.log(r1) / R
+        t += tau
+
+        cumulative = np.cumsum(rates)
+        reaction = np.searchsorted(cumulative, r2 * R)
+
+        if reaction == 0:
+            m += 1
+        elif reaction == 1 and m > 0:
+            m -= 1
+        elif reaction == 2:
+            p += 1
+        elif reaction == 3 and p > 0:
+            p -= 1
+
+        time.append(t)
+        protein.append(p)
+
+    return time, protein
+
+
+time, protein = gillespie(50)
+from scipy.integrate import odeint
+
+
+
+t = np.linspace(0, 20, 500)
+y0 = [0, 0]
+I = 5.0
+
+baseline = odeint(gene_circuit, y0, t, args=(I, params))[-1,1]
+
+sensitivity = {}
+
+for key in params:
+    perturbed = params.copy()
+    perturbed[key] *= 1.1  # +10%
+    
+    result = odeint(gene_circuit, y0, t, args=(I, perturbed))
+    output = result[-1,1]
+    
+    sensitivity[key] = (output - baseline) / baseline
+
+
+plt.figure()
+plt.bar(sensitivity.keys(), sensitivity.values())
+plt.ylabel("Normalized Sensitivity")
+plt.xticks(rotation=45)
+plt.title("Parameter Sensitivity Analysis")
+plt.tight_layout()
+plt.show()
